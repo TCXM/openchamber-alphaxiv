@@ -155,9 +155,10 @@ function drawLibrary(root) {
   const showLibrary = state.connected || state.demo;
   const toolbarSearch = app.querySelector('#home-search');
   toolbarSearch?.replaceChildren();
-  const showSetup = (!showLibrary && !state.busy) || state.account;
+  const hasAccountDialog = showLibrary && !standalone;
+  const showSetup = hasAccountDialog || (!showLibrary && !state.busy);
   const setup = showSetup ? `<section class="setup" id="library-setup" aria-labelledby="setup-title">
-      <h2 id="setup-title">${t('connectTitle')}</h2>
+      <div class="setup-heading"><h2 id="setup-title">${t(hasAccountDialog ? 'account' : 'connectTitle')}</h2>${hasAccountDialog ? '<div id="account-close"></div>' : ''}</div>
       <p class="muted">${t('connectHelp')}</p>
       <form id="connect"><div id="key-field"></div><div id="connect-action"></div></form>
       <div id="setup-actions" class="actions"></div>
@@ -175,12 +176,13 @@ function drawLibrary(root) {
           <h2 id="collection-title"></h2><span id="paper-count" class="muted"></span>
           ${standalone ? '' : '<div id="library-actions" class="actions"></div>'}
         </div>
-        ${setup}
         ${toolbarSearch ? '' : '<div id="search"></div>'}
         <p id="truncated" class="muted" hidden>${t('limit')}</p>
         <section id="paper-list"></section>
       </div>
-    </div>` : setup}
+    </div>${hasAccountDialog ? `<dialog class="account-dialog" id="library-account-dialog" aria-labelledby="setup-title">
+      <div id="account-status"></div>${setup}
+    </dialog>` : ''}` : setup}
   </div>`;
 
   const status = app.querySelector('#library-status');
@@ -188,6 +190,31 @@ function drawLibrary(root) {
   status.hidden = !showLoading && !state.error;
   if (state.error) mountBanner(status, { tone: 'error', title: localizeError(state.error) });
   if (showLoading) mountSpinner(status, { label: t('loadingLibrary'), size: 'sm' });
+  const dialog = root.querySelector('#library-account-dialog');
+  let openAccount;
+  if (dialog) {
+    const statusSlot = dialog.querySelector('#account-status');
+    const library = root.firstElementChild;
+    const closeSlot = dialog.querySelector('#account-close');
+    action(closeSlot, '', () => dialog.close());
+    useReaderIcon(closeSlot.firstElementChild, 'close', t('closeAccount'));
+    dialog.addEventListener('close', () => {
+      if (!dialog.isConnected || dialog.open) return;
+      state.account = false;
+      library.prepend(status);
+      root.querySelector('#library-account').focus({ preventScroll: true });
+    });
+    dialog.addEventListener('click', event => {
+      if (event.target !== dialog) return;
+      const { left, top, right, bottom } = dialog.getBoundingClientRect();
+      if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) dialog.close();
+    });
+    openAccount = () => {
+      state.account = true;
+      statusSlot.append(status);
+      dialog.showModal();
+    };
+  }
   if (showSetup) {
     const form = app.querySelector('#connect');
     const field = app.querySelector('#key-field');
@@ -239,14 +266,11 @@ function drawLibrary(root) {
       refresh.id = 'library-refresh';
       refresh.setAttribute('aria-busy', String(state.refreshing));
     }
-    const account = iconAction(t(state.account ? 'closeAccount' : 'account'), 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z', () => {
-      state.account = !state.account;
-      drawLibrary(root);
-      app.querySelector('#library-account').focus();
-    });
+    const account = iconAction(t('account'), 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z', openAccount);
     account.id = 'library-account';
-    account.setAttribute('aria-expanded', String(state.account));
-    if (state.account) account.setAttribute('aria-controls', 'library-setup');
+    account.setAttribute('aria-haspopup', 'dialog');
+    account.setAttribute('aria-controls', dialog.id);
+    if (state.account) openAccount();
   }
   const search = mountSearchField(toolbarSearch ?? root.querySelector('#search'), {
     label: t('search'), placeholder: t('searchPlaceholder'), value: state.search,
@@ -325,6 +349,7 @@ async function updateAccount(method = 'GET', key) {
   state.error = '';
   state.busy = true;
   state.refreshing = method === 'GET' && state.connected;
+  let accountUpdated = false;
   if (!state.reader && !state.exploring) drawLibrary(app.querySelector('#home-content'));
   try {
     const result = await call(method, method === 'GET' ? '/library' : '/account', key ? { key } : undefined);
@@ -333,13 +358,19 @@ async function updateAccount(method = 'GET', key) {
     state.demo = false;
     state.folders = parseFolders(result.folders);
     if (!state.folders.some(folder => folder.id === state.folder)) state.folder = '';
-    if (method !== 'GET') state.account = false;
+    if (method !== 'GET') {
+      accountUpdated = state.account;
+      state.account = false;
+    }
   } catch (error) {
     state.error = error.message || t('readFailed');
   } finally {
     state.busy = false;
     state.refreshing = false;
-    if (!state.reader) drawHome();
+    if (!state.reader) {
+      drawHome();
+      if (accountUpdated) app.querySelector('#library-account, #key-field input')?.focus({ preventScroll: true });
+    }
   }
 }
 
