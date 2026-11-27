@@ -5,6 +5,7 @@ import {
 } from '@openchamber/sdk/ui';
 import { demoFolders, paperLinks, parseFolders } from './library.js';
 import { openPdf, openPrivatePdf } from './reader.js';
+import { useReaderIcon } from './reader-icons.js';
 import { maxZoom, minZoom, mountPdfScroll } from './pdf-scroll.js';
 import { pdfCitation, pdfCitationDraft, textCitation } from './pdf-citation.js';
 import { mountNotes, paintHighlights } from './pdf-notes.js';
@@ -349,26 +350,29 @@ function external(url) {
 }
 
 function drawTextReader(view) {
-  app.innerHTML = `<section class="reader text-reader has-paper-tabs">
+  app.innerHTML = `<section class="reader text-reader" aria-label="${escape(view.paper.title)}">
     <header class="reader-head">
       <div id="text-back"></div>
-      <strong title="${escape(view.paper.title)}">${escape(view.paper.title)}</strong>
-    </header>
-    <div class="paper-toolbar">
       <div id="paper-tabs"></div>
+      <strong title="${escape(view.paper.title)}">${escape(view.paper.title)}</strong>
       <div id="text-actions" class="actions"><div id="text-ask"></div></div>
-    </div>
+    </header>
     <div id="paper-scroll">
       <div id="paper-text" class="paper-text"></div>
     </div>
     <div class="pdf-selection-action" id="text-selection-action" role="group" aria-label="${t('selectionActions')}" hidden></div>
   </section>`;
-  action(app.querySelector('#text-back'), t('back'), () => leaveReader(view));
+  const back = app.querySelector('#text-back');
+  action(back, '', () => leaveReader(view));
+  useReaderIcon(back.firstElementChild, 'left', t('back'));
   const actions = app.querySelector('#text-actions');
   if (host && view.paper.page) {
     view.ask = action(app.querySelector('#text-ask'), t('ask'), () => void askAboutPaper(view), view.asking);
   }
-  if (view.paper.page) action(actions, t('original'), () => external(view.paper.page));
+  if (view.paper.page) {
+    action(actions, '', () => external(view.paper.page));
+    useReaderIcon(actions.lastElementChild, 'external', t('openAlpha'));
+  }
 }
 
 function mountPaperTabs(activeId, onChange, panel) {
@@ -415,7 +419,7 @@ function showText(view) {
   });
   mountPaperTabs('abstract', () => {
     void readPdf(view, view.pdfPage);
-    focusPaperTab();
+    app.querySelector('#reader-navigation-toggle button').focus({ preventScroll: true });
   }, scroll);
   renderAbstract();
 
@@ -480,37 +484,41 @@ function rememberPaperScroll(view) {
 }
 
 function drawReader(reader) {
-  app.innerHTML = `<section class="reader has-paper-tabs">
-    <header class="reader-head">
-      <div id="reader-back"></div>
-      <strong title="${escape(reader.paper.title)}">${escape(reader.paper.title)}</strong>
-    </header>
-    <div class="paper-toolbar">
-      <div id="paper-tabs"></div>
-      <div class="actions"><div id="reader-ask"></div><div id="reader-notes"></div><div id="reader-original"></div></div>
-    </div>
+  app.innerHTML = `<section class="reader pdf-reader" aria-label="${escape(reader.paper.title)}">
     <div class="pdf-area" id="pdf-area"></div>
     <div class="pdf-selection-action" id="pdf-selection-action" role="group" data-label="selectionActions" hidden></div>
-    <aside class="pdf-notes" id="pdf-notes" data-label="alphaNotes" hidden></aside>
-    <div class="reader-controls" hidden>
-      <div id="reader-tools-toggle"></div>
+    <div class="reader-controls reader-navigation">
+      <div id="reader-back"></div>
+      <div class="reader-toggle" id="reader-navigation-toggle"></div>
+      <div class="reader-tools" id="reader-navigation" role="group" data-label="paperActions" hidden>
+        <strong class="pdf-tools-title" title="${escape(reader.paper.title)}">${escape(reader.paper.title)}</strong>
+        <div class="pdf-paper-actions">
+          <div id="paper-tabs"></div>
+          <div class="actions"><div id="reader-ask"></div><div id="reader-notes"></div><div id="reader-original"></div></div>
+        </div>
+      </div>
+      <aside class="pdf-notes" id="pdf-notes" data-label="alphaNotes" hidden></aside>
+    </div>
+    <div class="reader-controls reader-page-controls" hidden>
+      <div class="reader-toggle" id="reader-tools-toggle"></div>
       <div class="reader-tools" id="reader-tools" role="group" data-label="pdfToolbar" hidden>
-        <div class="pdf-tool-group">
-          <div id="reader-prev"></div>
-          <label class="page-input oc-sdk"><input class="oc-sdk-input" id="page-number" data-label="pageNumber" type="number" min="1" inputmode="numeric" disabled> / <span id="page-count">—</span></label>
-          <div id="reader-next"></div>
+        <div class="pdf-page-tools">
+          <div class="pdf-tool-group">
+            <div id="reader-prev"></div>
+            <label class="page-input oc-sdk"><input class="oc-sdk-input" id="page-number" data-label="pageNumber" type="number" min="1" inputmode="numeric" disabled> / <span id="page-count">—</span></label>
+            <div id="reader-next"></div>
+          </div>
+          <div class="pdf-tool-group">
+            <div id="reader-zoom-out"></div><output id="reader-scale" class="muted" aria-live="off">100%</output><div id="reader-zoom-in"></div><div id="reader-fit"></div>
+          </div>
+          <div id="pdf-paper" class="pdf-tool-group pdf-paper-colors" role="radiogroup" data-label="pdfPaperColor"></div>
         </div>
-        <div class="pdf-tool-group">
-          <div id="reader-zoom-out"></div><output id="reader-scale" class="muted" aria-live="off">100%</output><div id="reader-zoom-in"></div><div id="reader-fit"></div>
-        </div>
-        <div id="pdf-paper" class="pdf-tool-group pdf-paper-colors" role="radiogroup" data-label="pdfPaperColor"></div>
       </div>
     </div>
   </section>`;
-  const corner = app.querySelector('.reader-controls');
-  const tools = corner.querySelector('#reader-tools');
+  const pageControls = app.querySelector('.reader-page-controls');
   const area = app.querySelector('#pdf-area');
-  const paperColor = tools.querySelector('#pdf-paper');
+  const paperColor = app.querySelector('#pdf-paper');
   const paperColors = { original: 'paperColorOriginal', sepia: 'paperColorSepia', gray: 'paperColorGray' };
   const colorKey = 'pdf-paper-color';
   const swatches = Object.entries(paperColors).map(([id, label]) => {
@@ -538,55 +546,81 @@ function drawReader(reader) {
     if (host) void host.storage.set(colorKey, color).catch(() => {});
     else localStorage.setItem(colorKey, color);
   }, { signal: reader.lifecycle.signal });
-  const toggleSlot = corner.querySelector('#reader-tools-toggle');
-  const toggle = mountButton(toggleSlot, { label: '—', size: 'xs', variant: 'ghost', onClick: () => showTools(tools.hidden) });
-  const toggleButton = toggleSlot.querySelector('button');
-  toggleButton.setAttribute('aria-controls', tools.id);
-  toggleButton.setAttribute('aria-expanded', 'false');
-  const showTools = open => {
-    tools.hidden = !open;
-    toggleButton.setAttribute('aria-expanded', String(open));
+  let openControls;
+  const mountDisclosure = (id, label, name = label) => {
+    const slot = app.querySelector(`#${id}-toggle`);
+    const panel = app.querySelector(`#${id}`);
+    const handle = mountButton(slot, { label, size: 'sm', variant: 'ghost', onClick: () => {
+      const wasOpen = openControls === disclosure;
+      openControls?.close();
+      if (wasOpen) return;
+      if (id === 'reader-navigation') reader.notesPanel?.close();
+      panel.hidden = false;
+      button.setAttribute('aria-expanded', 'true');
+      openControls = disclosure;
+    } });
+    const button = slot.querySelector('button');
+    useReaderIcon(button, 'left', name);
+    button.setAttribute('aria-controls', id);
+    button.setAttribute('aria-expanded', 'false');
+    const disclosure = { handle, button, container: slot.parentElement, close: () => {
+      panel.hidden = true;
+      button.setAttribute('aria-expanded', 'false');
+      openControls = undefined;
+    } };
+    return disclosure;
   };
+  const navigation = mountDisclosure('reader-navigation', 'PDF', t('paperActions'));
+  const paging = mountDisclosure('reader-tools', '', t('pdfToolbar'));
   const options = { signal: reader.lifecycle.signal };
   document.addEventListener('pointerdown', event => {
-    if (!tools.hidden && !corner.contains(event.target)) showTools(false);
+    if (openControls && !openControls.container.contains(event.target)) openControls.close();
   }, options);
   document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || tools.hidden) return;
+    if (event.key !== 'Escape' || !openControls) return;
     event.preventDefault();
-    showTools(false);
-    toggleButton.focus();
+    const { button, close } = openControls;
+    close();
+    button.focus();
   }, options);
   reader.updateToolsToggle = () => {
-    corner.hidden = !reader.pdf;
-    if (!reader.pdf) return;
+    pageControls.hidden = !reader.pdf;
+    if (!reader.pdf) {
+      if (openControls === paging) paging.close();
+      return;
+    }
     const n = `${reader.number} / ${reader.pdf.numPages}`;
-    toggle.update({ label: n });
+    paging.handle.update({ label: n });
     const label = t('pageControls', { n });
-    toggleButton.setAttribute('aria-label', label);
-    toggleButton.title = label;
+    paging.button.setAttribute('aria-label', label);
+    paging.button.title = label;
   };
   const translations = [() => {
+    navigation.button.setAttribute('aria-label', t('paperActions'));
+    navigation.button.title = t('paperActions');
     for (const { swatch, input, label } of swatches) {
       swatch.title = t(label);
       input.setAttribute('aria-label', t(label));
     }
   }];
   applyColor('original');
-  const control = (id, text, key, onClick, disabled) => {
+  const control = (id, icon, key, onClick, disabled) => {
     const root = app.querySelector(`#reader-${id}`);
-    const handle = action(root, text ?? t(key), onClick, disabled);
+    const handle = action(root, icon ? '' : t(key), onClick, disabled);
     const button = root.querySelector('button');
+    if (icon) useReaderIcon(button, icon, t(key));
     translations.push(() => {
-      handle.update({ label: text ?? t(key) });
+      if (!icon) handle.update({ label: t(key) });
       button.setAttribute('aria-label', t(key));
       button.title = t(key);
     });
     return handle;
   };
   const backLabel = reader.textView ? 'returnToAbstract' : 'returnToLibrary';
-  control('back', '‹', backLabel, () => leaveReader(reader));
-  if (reader.paper.page) control('original', '↗', 'openAlpha', () => external(reader.paper.page));
+  control('back', 'left', backLabel, () => leaveReader(reader));
+  if (reader.paper.page) {
+    control('original', 'external', 'openAlpha', () => external(reader.paper.page));
+  }
   translations.push(mountPaperTabs('pdf', () => {
     const view = reader.textView ?? { mode: 'text', paper: reader.paper };
     if (reader.pdf) view.pdfPage = reader.number;
@@ -596,13 +630,17 @@ function drawReader(reader) {
   }, app.querySelector('#pdf-area')));
   if (host) {
     reader.ask = control('ask', null, 'ask', () => void askAboutPaper(reader), true);
-    const notes = mountNotes(reader, app.querySelector('#pdf-notes'), call, page => pageTo(reader, page), () => {
+    const notes = mountNotes(reader, app.querySelector('#pdf-notes'), area, call, page => pageTo(reader, page), () => {
       const baseId = reader.paper.id.replace(/v\d+$/, '');
       const id = reader.noteVersionOrder ? `${baseId}v${reader.noteVersionOrder}` : reader.paper.id;
       external(`https://www.alphaxiv.org/pdf/${id}?page=${reader.number}`);
     });
     reader.notesPanel = notes;
-    reader.noteButton = control('notes', null, 'notes', notes.open, true);
+    reader.noteButton = control('notes', null, 'notes', () => {
+      navigation.close();
+      navigation.button.focus();
+      notes.open();
+    }, true);
     translations.push(mountSelectionAction(reader, {
       toolbar: app.querySelector('#pdf-selection-action'), area: app.querySelector('#pdf-area'),
       getSelection: () => reader.pdf && pdfSelection(),
@@ -612,11 +650,11 @@ function drawReader(reader) {
     reader.scroller?.setZoom(amount === 0 ? 1 : reader.zoom * amount);
   };
   reader.controls = [
-    control('prev', '‹', 'previous', () => pageTo(reader, reader.number - 1), true),
-    control('next', '›', 'next', () => pageTo(reader, reader.number + 1), true),
-    control('zoom-out', '−', 'zoomOut', () => zoom(.8), true),
-    control('zoom-in', '+', 'zoomIn', () => zoom(1.25), true),
-    control('fit', '↔', 'fit', () => zoom(0), true),
+    control('prev', 'left', 'previous', () => pageTo(reader, reader.number - 1), true),
+    control('next', 'right', 'next', () => pageTo(reader, reader.number + 1), true),
+    control('zoom-out', 'minus', 'zoomOut', () => zoom(.8), true),
+    control('zoom-in', 'plus', 'zoomIn', () => zoom(1.25), true),
+    control('fit', 'fit', 'fit', () => zoom(0), true),
   ];
   reader.translate = () => {
     translations.forEach(update => update());
@@ -624,7 +662,10 @@ function drawReader(reader) {
     reader.scroller?.translate();
     reader.notesPanel?.translate();
     if (reader.pdf) updatePdfControls(reader);
-    else showPdfMessage(reader, reader.error ?? t('loadingPdf'), Boolean(reader.error));
+    else {
+      reader.updateToolsToggle();
+      showPdfMessage(reader, reader.error ?? t('loadingPdf'), Boolean(reader.error));
+    }
   };
   reader.translate();
   if (host) {

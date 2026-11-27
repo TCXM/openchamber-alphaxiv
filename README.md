@@ -36,7 +36,7 @@ On desktop, open **alphaXiv** from the right rail or sidebar's **Pages**. On mob
 - **Explore** without an account: browse trending and recent papers, filter by topic, and search by title, topic, or arXiv ID. Connect alphaXiv to see **For You** and browse your cloud library.
 - **Read** the author abstract and alphaXiv's AI overview, switch to available translations, and see related papers and citation details. Play an explainer or audio summary when available.
 - **Read the original PDF** from the Abstract tab. Other supported papers, including private uploads, open directly in PDF. Select a passage in the abstract or PDF to quote it in the chat draft, or use **Ask AI** to attach the paper. The extension does not send the message. An alphaXiv MCP connection is optional for an assistant that needs to retrieve the full source.
-- **Adjust the PDF view** from the page counter: jump to a page, zoom, or choose the original, sepia, or light gray paper color. The paper color is remembered across documents.
+- **Use the floating PDF controls.** Open the top-left **PDF** menu to switch to the abstract, ask AI, or view annotations. Use the bottom-right page counter to jump to a page, zoom, or choose the original, sepia, or light gray paper color. The paper color is remembered across documents.
 - **Save** a public paper to your alphaXiv library with the account connected. AlphaXiv notes and highlights are read-only here; add or edit them on alphaXiv, then refresh.
 
 ## Account and permissions
@@ -71,4 +71,4 @@ The extension code is [MIT licensed](LICENSE). [Bundled dependency licenses](THI
 
 可以读作者摘要、alphaXiv AI 概述及可用译文，切换到原版 PDF，划选后把原文引用加进聊天草稿，不会自动发送。连接账号后可主动收藏论文；云端批注在扩展里只读。
 
-点 PDF 右下角的页码可跳页、缩放，或选择原色、米色和浅灰纸张。纸张颜色会记住。
+点左上角的 **PDF** 菜单可切换到摘要、问 AI 或查看批注。点右下角的页码可跳页、缩放，或选择原色、米色和浅灰纸张。纸张颜色会记住。

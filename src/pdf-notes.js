@@ -1,5 +1,6 @@
 import { mountButton } from '@openchamber/sdk/ui';
 import { localizeError, t } from './i18n.js';
+import { useReaderIcon } from './reader-icons.js';
 
 export function paintHighlights(slot, notes) {
   const viewport = slot.pdfViewport;
@@ -30,15 +31,37 @@ export function paintHighlights(slot, notes) {
   if (overlay.childNodes.length) slot.querySelector('.pdf-page-surface')?.append(overlay);
 }
 
-export function mountNotes(reader, dock, service, goTo, openOriginal) {
+export function mountNotes(reader, dock, area, service, goTo, openOriginal) {
+  const header = document.createElement('header');
+  header.className = 'pdf-note-header';
+  const heading = document.createElement('strong');
   const toolbar = document.createElement('div');
   toolbar.className = 'actions';
+  header.append(heading, toolbar);
   const content = document.createElement('div');
   content.className = 'pdf-note-content';
-  dock.append(toolbar, content);
+  dock.append(header, content);
   let request = 0;
   const close = () => { dock.hidden = true; };
-  const button = (label, onClick, variant = 'ghost') => mountButton(toolbar, { label, onClick, size: 'sm', variant });
+
+  const controls = [
+    ['refresh', 'refresh', () => void refresh()],
+    ['external', 'addAtOriginal', openOriginal, true],
+    ['close', 'close', close],
+  ].map(([icon, key, onClick, showLabel]) => {
+    const label = t(key);
+    const handle = mountButton(toolbar, { label: showLabel ? label : '', onClick, size: 'sm', variant: 'ghost' });
+    const button = toolbar.lastElementChild;
+    useReaderIcon(button, icon, label);
+    if (showLabel) button.classList.add('pdf-note-external');
+    return () => {
+      const translated = t(key);
+      if (showLabel) handle.update({ label: translated });
+      button.setAttribute('aria-label', translated);
+      button.title = translated;
+    };
+  });
+  heading.textContent = t('notes');
 
   function message(text) {
     const element = document.createElement('p');
@@ -49,12 +72,7 @@ export function mountNotes(reader, dock, service, goTo, openOriginal) {
   }
 
   function showList() {
-    dock.hidden = false;
-    toolbar.replaceChildren();
     content.replaceChildren();
-    button(t('refresh'), () => void refresh());
-    button(t('addAtOriginal'), openOriginal);
-    button(t('close'), close);
     if (reader.notesError) message(localizeError(reader.notesError));
     if (!reader.notes) {
       if (!reader.notesError) message(t('loadingNotes'));
@@ -94,7 +112,7 @@ export function mountNotes(reader, dock, service, goTo, openOriginal) {
       const notes = await service('GET', '/notes', undefined, { version: reader.noteVersion });
       if (request !== current || !dock.isConnected) return;
       reader.notes = notes;
-      for (const slot of dock.parentElement.querySelectorAll('.pdf-sheet')) paintHighlights(slot, notes);
+      for (const slot of area.querySelectorAll('.pdf-sheet')) paintHighlights(slot, notes);
     } catch (error) {
       if (request !== current || !dock.isConnected) return;
       reader.notesError = error.message || t('notesFailed');
@@ -105,10 +123,16 @@ export function mountNotes(reader, dock, service, goTo, openOriginal) {
   return {
     open() {
       if (!dock.hidden) return close();
+      dock.hidden = false;
       showList();
       void refresh();
     },
+    close,
     refresh,
-    translate: () => { if (!dock.hidden) showList(); },
+    translate() {
+      heading.textContent = t('notes');
+      controls.forEach(update => update());
+      if (!dock.hidden) showList();
+    },
   };
 }
