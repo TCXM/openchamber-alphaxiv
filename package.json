@@ -1,0 +1,47 @@
+{
+  "name": "openchamber-alphaxiv",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browse and read alphaXiv papers, and cite passages in OpenChamber chats.",
+  "license": "MIT",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@openchamber/sdk": "2.8.1",
+    "katex": "^0.16.28",
+    "parse5": "^8.0.0",
+    "pdfjs-dist": "5.4.624"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.0"
+  },
+  "openchamber": {
+    "apiVersion": 1,
+    "engines": { "openchamber": ">=2.8.1" },
+    "contributes": {
+      "panel": {
+        "id": "alphaxiv-library",
+        "name": "alphaXiv Library",
+        "icon": "panel/alphaxiv.svg",
+        "entry": "panel/index.html",
+        "mobile": true
+      },
+      "page": true,
+      "origins": [
+        "https://arxiv.org",
+        "https://thumbnails.assets.alphaxiv.org",
+        "https://explainers.assets.alphaxiv.org",
+        "https://user.assets.alphaxiv.org",
+        "https://proxy.assets.alphaxiv.org",
+        "https://audio.assets.alphaxiv.org"
+      ],
+      "service": {
+        "entry": "service/main.js",
+        "runtime": "host"
+      }
+    }
+  }
+}
