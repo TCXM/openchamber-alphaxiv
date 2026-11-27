@@ -22,12 +22,12 @@ export function resetExploreAccount() {
   state.scrollTop = 0;
 }
 
-export function mountExplore(root, { call, connected, onPaper, openUrl }) {
+export function mountExplore(root, { searchSlot, call, connected, onPaper, openUrl }) {
   stopVideo?.();
   stopVideo = undefined;
   state.sort ??= connected ? 'for-you' : 'hot';
+  searchSlot.innerHTML = '<div class="explore-search" role="search"><div id="explore-query"></div><div id="explore-search-action"></div></div>';
   root.innerHTML = `<main id="explore" class="explore">
-    <div class="explore-search" role="search"><div id="explore-query"></div><div id="explore-search-action"></div></div>
     <div class="explore-filters"><div id="explore-sort"></div><div id="explore-topic"></div></div>
     <div id="explore-clear" hidden></div>
     <section id="explore-results" aria-label="${t('papers')}"></section>
@@ -43,7 +43,7 @@ export function mountExplore(root, { call, connected, onPaper, openUrl }) {
   const filters = panel.querySelector('.explore-filters');
   const topicSlot = panel.querySelector('#explore-topic');
   const clear = panel.querySelector('#explore-clear');
-  const field = panel.querySelector('#explore-query');
+  const field = searchSlot.querySelector('#explore-query');
   const search = mountSearchField(field, {
     label: t('searchExplore'), placeholder: t('searchExplorePlaceholder'), value: state.draft,
     onChange: value => {
@@ -60,7 +60,12 @@ export function mountExplore(root, { call, connected, onPaper, openUrl }) {
     event.preventDefault();
     runSearch();
   });
-  button(panel.querySelector('#explore-search-action'), t('findPapers'), runSearch, 'secondary');
+  const searchAction = searchSlot.querySelector('#explore-search-action');
+  button(searchAction, t('findPapers'), runSearch, 'secondary');
+  const searchButton = searchAction.querySelector('button');
+  searchButton.setAttribute('aria-label', t('findPapers'));
+  searchButton.title = t('findPapers');
+  searchButton.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 4 4"/></svg>');
   button(clear, t('backToFeed'), () => {
     state.draft = '';
     search.update({ value: '' });

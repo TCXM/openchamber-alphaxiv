@@ -4,6 +4,21 @@
 
 Discover and read research papers beside your OpenChamber chat. This is an independent community extension and is not affiliated with alphaXiv or OpenChamber.
 
+![Explore showing trending alphaXiv papers, author information, and an explainer preview](docs/images/explore.png)
+
+*Explore public feeds or search for a paper without signing in.*
+
+<table>
+  <tr>
+    <td width="67%"><img src="docs/images/paper-details.png" alt="Paper details with the abstract, language selector, BibTeX, and related papers"></td>
+    <td width="33%"><img src="docs/images/mobile-pdf-citation.png" alt="Mobile PDF reader with a selected passage and the Cite button"></td>
+  </tr>
+  <tr>
+    <td><strong>Paper details</strong> · Read the abstract and available translations, see related work, and switch to the original PDF.</td>
+    <td><strong>Mobile PDF</strong> · Select a passage and tap Cite to add it to your chat draft.</td>
+  </tr>
+</table>
+
 ## Install
 
 Requires **OpenChamber 2.8.1 or newer**. Open **Settings → Extensions**, paste the following URL, choose **Add**, and review the permissions:
@@ -20,7 +35,7 @@ On desktop, open **alphaXiv Library** from the right rail or sidebar's **Pages**
 
 - **Explore** without an account: browse trending and recent papers, filter by topic, and search by title, topic, or arXiv ID. Connect alphaXiv to see **For You** and browse your cloud library.
 - **Read** the author abstract and alphaXiv's AI overview, switch to available translations, and see related papers and citation details. Play an explainer or audio summary when available.
-- **Open the source** as readable arXiv text or PDF. Other supported papers, including private uploads, open directly in PDF. Select a passage to quote it in the chat draft, or use **Ask AI** to attach the paper. The extension does not send the message. An alphaXiv MCP connection is optional for an assistant that needs to retrieve the full source.
+- **Read the original PDF** from the Abstract tab. Other supported papers, including private uploads, open directly in PDF. Select a passage in the abstract or PDF to quote it in the chat draft, or use **Ask AI** to attach the paper. The extension does not send the message. An alphaXiv MCP connection is optional for an assistant that needs to retrieve the full source.
 - **Save** a public paper to your alphaXiv library with the account connected. AlphaXiv notes and highlights are read-only here; add or edit them on alphaXiv, then refresh.
 
 ## Account and permissions
@@ -53,4 +68,4 @@ The extension code is [MIT licensed](LICENSE). [Bundled dependency licenses](THI
 2. 桌面从右侧栏或「页面」打开 **alphaXiv Library**；手机从工作区面板或「会话 → 更多」打开。
 3. 「探索」的公开论文和搜索无需登录。要看个人推荐、书库或私有文献，在 alphaXiv 的 **Settings → MCP/API** 创建自己的 API key，填到扩展「账号」设置里。密钥保存在自己的 OpenChamber 服务器；断开连接会删除副本。
 
-可以读作者摘要、alphaXiv AI 概述及可用译文，切换正文或 PDF，划选后把原文引用加进聊天草稿，不会自动发送。连接账号后可主动收藏论文；云端批注在扩展里只读。
+可以读作者摘要、alphaXiv AI 概述及可用译文，切换到原版 PDF，划选后把原文引用加进聊天草稿，不会自动发送。连接账号后可主动收藏论文；云端批注在扩展里只读。

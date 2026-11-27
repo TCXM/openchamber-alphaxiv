@@ -1,6 +1,6 @@
 {
   "name": "openchamber-alphaxiv",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "Browse and read alphaXiv papers, and cite passages in OpenChamber chats.",
@@ -20,7 +20,9 @@
   },
   "openchamber": {
     "apiVersion": 1,
-    "engines": { "openchamber": ">=2.8.1" },
+    "engines": {
+      "openchamber": ">=2.8.1"
+    },
     "contributes": {
       "panel": {
         "id": "alphaxiv-library",

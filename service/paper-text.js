@@ -161,7 +161,9 @@ export async function listFigures(id, version) {
 
 export async function readFigure(path) {
   const versionedId = assetPathPattern.exec(path)?.[1];
-  if (!versionedId || !publicIdPattern.test(versionedId)) {
+  const overviewImage = /^paper-figures\/([\da-f-]{36})\/([\da-f-]{36})\.(?:png|jpe?g|webp)$/i.exec(path);
+  if (!(versionedId && publicIdPattern.test(versionedId))
+    && !(overviewImage && privatePaperId.test(overviewImage[1]) && privatePaperId.test(overviewImage[2]))) {
     throw new LibraryError(400, '无法识别这张配图。');
   }
   const url = `${assetOrigin}/${path.split('/').map(encodeURIComponent).join('/')}`;

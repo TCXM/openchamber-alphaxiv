@@ -5,7 +5,6 @@ import {
 } from '@openchamber/sdk/ui';
 import { demoFolders, paperLinks, parseFolders } from './library.js';
 import { openPdf, openPrivatePdf } from './reader.js';
-import { loadArxivImages, mountFigures, renderExtractedPages } from './paper-view.js';
 import { maxZoom, minZoom, mountPdfScroll } from './pdf-scroll.js';
 import { pdfCitation, pdfCitationDraft, textCitation } from './pdf-citation.js';
 import { mountNotes, paintHighlights } from './pdf-notes.js';
@@ -153,6 +152,8 @@ function mountFolderNavigation() {
 
 function drawLibrary(root) {
   const showLibrary = state.connected || state.demo;
+  const toolbarSearch = app.querySelector('#home-search');
+  toolbarSearch?.replaceChildren();
   const showSetup = (!showLibrary && !state.busy) || state.account;
   const setup = showSetup ? `<section class="setup" id="library-setup" aria-labelledby="setup-title">
       <h2 id="setup-title">${t('connectTitle')}</h2>
@@ -174,7 +175,7 @@ function drawLibrary(root) {
           ${standalone ? '' : '<div id="library-actions" class="actions"></div>'}
         </div>
         ${setup}
-        <div id="search"></div>
+        ${toolbarSearch ? '' : '<div id="search"></div>'}
         <p id="truncated" class="muted" hidden>${t('limit')}</p>
         <section id="paper-list"></section>
       </div>
@@ -246,7 +247,7 @@ function drawLibrary(root) {
     account.setAttribute('aria-expanded', String(state.account));
     if (state.account) account.setAttribute('aria-controls', 'library-setup');
   }
-  const search = mountSearchField(app.querySelector('#search'), {
+  const search = mountSearchField(toolbarSearch ?? root.querySelector('#search'), {
     label: t('search'), placeholder: t('searchPlaceholder'), value: state.search,
     onChange: value => {
       state.search = value;
@@ -264,8 +265,9 @@ function drawHome() {
     drawLibrary(app);
     return;
   }
-  app.innerHTML = '<div id="home-tabs"></div><div id="home-content" role="tabpanel"></div>';
+  app.innerHTML = '<div id="home-toolbar"><div id="home-tabs"></div><div id="home-search"></div></div><div id="home-content" role="tabpanel"></div>';
   const navigation = app.querySelector('#home-tabs');
+  const search = app.querySelector('#home-search');
   const content = app.querySelector('#home-content');
   const activeId = () => state.exploring ? 'explore' : 'library';
   const tabs = mountTabs(navigation, {
@@ -290,7 +292,7 @@ function drawHome() {
     }
     content.setAttribute('aria-labelledby', `home-tab-${activeId()}`);
     if (state.exploring) {
-      mountExplore(content, { call, connected: state.connected, onPaper: readPaper, openUrl: external });
+      mountExplore(content, { searchSlot: search, call, connected: state.connected, onPaper: readPaper, openUrl: external });
     } else {
       drawLibrary(content);
       window.scrollTo(0, libraryScrollTop);
@@ -347,16 +349,17 @@ function external(url) {
 }
 
 function drawTextReader(view) {
-  app.innerHTML = `<section class="reader text-reader${view.paper.pdf && host ? ' has-paper-tabs' : ''}">
+  app.innerHTML = `<section class="reader text-reader has-paper-tabs">
     <header class="reader-head">
       <div id="text-back"></div>
       <strong title="${escape(view.paper.title)}">${escape(view.paper.title)}</strong>
-      <div id="text-ask"></div><div id="text-actions" class="actions"></div>
     </header>
-    ${view.paper.pdf && host ? '<div id="paper-tabs"></div>' : ''}
+    <div class="paper-toolbar">
+      <div id="paper-tabs"></div>
+      <div id="text-actions" class="actions"><div id="text-ask"></div></div>
+    </div>
     <div id="paper-scroll">
       <div id="paper-text" class="paper-text"></div>
-      <section id="paper-figures" class="paper-text" aria-label="${t('figure')}" hidden></section>
     </div>
     <div class="pdf-selection-action" id="text-selection-action" role="group" aria-label="${t('selectionActions')}" hidden></div>
   </section>`;
@@ -365,8 +368,34 @@ function drawTextReader(view) {
   if (host && view.paper.page) {
     view.ask = action(app.querySelector('#text-ask'), t('ask'), () => void askAboutPaper(view), view.asking);
   }
-  action(actions, 'PDF', () => void readPdf(view, view.pdfPage));
   if (view.paper.page) action(actions, t('original'), () => external(view.paper.page));
+}
+
+function mountPaperTabs(activeId, onChange, panel) {
+  const slot = app.querySelector('#paper-tabs');
+  const items = () => [
+    ...(host ? [{ id: 'abstract', label: t('paperAbstract') }] : []),
+    { id: 'pdf', label: 'PDF' },
+  ];
+  const tabs = mountTabs(slot, { activeId, items: items(), onChange });
+  function connectTabs() {
+    slot.querySelector('[role="tablist"]').setAttribute('aria-label', t('paperViews'));
+    for (const tab of slot.querySelectorAll('[role="tab"]')) {
+      tab.id = `paper-tab-${tab.dataset.id}`;
+      tab.setAttribute('aria-controls', panel.id);
+    }
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', `paper-tab-${activeId}`);
+  }
+  connectTabs();
+  return () => {
+    tabs.update({ items: items() });
+    connectTabs();
+  };
+}
+
+function focusPaperTab() {
+  app.querySelector('#paper-tabs [aria-selected="true"]').focus({ preventScroll: true });
 }
 
 function paperQuery(view) {
@@ -377,7 +406,6 @@ function showText(view) {
   view.lifecycle?.abort();
   view.lifecycle = new AbortController();
   state.reader = view;
-  view.tab ??= view.paper.pdf ? 'text' : 'abstract';
   drawTextReader(view);
   const scroll = app.querySelector('#paper-scroll');
   const article = app.querySelector('#paper-text');
@@ -385,30 +413,11 @@ function showText(view) {
     area: scroll, toolbar: app.querySelector('#text-selection-action'),
     getSelection: () => textSelection(article),
   });
-  const tabSlot = app.querySelector('#paper-tabs');
-  if (tabSlot) {
-  const tabs = mountTabs(tabSlot, {
-      activeId: view.tab,
-      items: [{ id: 'abstract', label: t('paperAbstract') }, { id: 'text', label: t('paperFullText') }],
-      onChange: tab => changeTab(tab, true),
-    });
-    tabSlot.querySelector('[role="tablist"]').setAttribute('aria-label', t('paperViews'));
-    for (const tab of tabSlot.querySelectorAll('[role="tab"]')) {
-      tab.id = `paper-tab-${tab.dataset.id}`;
-      tab.setAttribute('aria-controls', scroll.id);
-    }
-    scroll.setAttribute('role', 'tabpanel');
-    scroll.setAttribute('aria-labelledby', `paper-tab-${view.tab}`);
-  }
-  if (view.tab === 'abstract') renderAbstract();
-  else render();
-
-  function changeTab(tab, focus = false) {
-    rememberPaperScroll(view);
-    view.tab = tab;
-    showText(view);
-    if (focus) app.querySelector('#paper-tabs [aria-selected="true"]').focus({ preventScroll: true });
-  }
+  mountPaperTabs('abstract', () => {
+    void readPdf(view, view.pdfPage);
+    focusPaperTab();
+  }, scroll);
+  renderAbstract();
 
   function renderAbstract() {
     if (state.reader !== view || !article.isConnected) return;
@@ -437,9 +446,13 @@ function showText(view) {
         if (!paper) return;
         if (!paper.pdf && !paper.alphaPdf) { external(paper.page); return; }
         rememberPaperScroll(view);
-        showText({ mode: 'text', tab: 'abstract', paper, language: view.language, previous: view });
+        showText({ mode: 'text', paper, language: view.language, previous: view });
       },
-      openFullText: () => view.paper.pdf ? changeTab('text') : void readPdf(view, view.pdfPage),
+      openFullText: () => void readPdf(view, view.pdfPage),
+      openPage: view.paper.pdf || view.paper.alphaPdf ? page => void readPdf(view, page) : undefined,
+      requestSummary: () => void askAboutPaper(view, undefined, t('summaryPrompt', { language: new Intl.DisplayNames([localeTag()], { type: 'language' }).of(
+        view.language && view.language !== 'original' ? view.language : localeTag(),
+      ) })),
       openUrl: external,
       copy: async (text, message) => {
         try {
@@ -456,111 +469,26 @@ function showText(view) {
         void updateAccount();
       } : null,
     });
-    scroll.scrollTop = view.abstractScrollTop ?? 0;
-    jumpToTextAnchor();
-  }
-
-  function render() {
-    if (state.reader !== view || !article.isConnected) return;
-    article.replaceChildren();
-    if (view.error) {
-      mountEmpty(article, {
-        title: localizeError(view.error),
-        action: { label: t(host ? 'retry' : 'viewPdf'), onClick: host ? () => {
-          view.error = '';
-          render();
-        } : () => void readPdf(view) },
-      });
-      return;
-    }
-    if (!view.document) {
-      mountSpinner(article, { label: t('loadingText'), size: 'sm' });
-      view.loading ??= (host
-        ? call('GET', '/paper/text', undefined, paperQuery(view))
-        : Promise.reject(new Error(t('openInHost'))))
-        .then(document => { view.document = document; })
-        .catch(error => { view.error = error.message; })
-        .finally(() => { view.loading = null; });
-      void view.loading.then(render);
-      return;
-    }
-    const { source, html, pages, version } = view.document;
-    const sourceLabel = document.createElement('p');
-    sourceLabel.className = 'muted paper-source';
-    sourceLabel.textContent = t(source === 'arxiv' ? 'arxivText' : 'extractedText', { n: version });
-    article.append(sourceLabel);
-    if (source === 'arxiv') {
-      const body = document.createElement('article');
-      body.dataset.paperCitable = '';
-      body.innerHTML = html;
-      article.append(body);
-      // Give the text a chance to paint before assigning any image URLs.
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (body.isConnected) loadArxivImages(body);
-      }));
-    } else {
-      const title = document.createElement('h1');
-      title.textContent = view.paper.title;
-      article.append(title);
-      const body = document.createElement('div');
-      body.dataset.paperCitable = '';
-      renderExtractedPages(body, pages, number => void readPdf(view, number));
-      article.append(body);
-      void loadFigures(view, scroll);
-    }
     scroll.scrollTop = view.scrollTop ?? 0;
-    jumpToTextAnchor();
-  }
-
-  function jumpToTextAnchor() {
-    if (!view.anchor) return;
-    const target = document.getElementById(view.anchor);
-    view.anchor = '';
-    if (target && article.contains(target)) target.scrollIntoView({ block: 'start' });
   }
 }
 
 function rememberPaperScroll(view) {
   const scroll = app.querySelector('#paper-scroll');
-  if (view.tab === 'abstract') view.abstractScrollTop = scroll.scrollTop;
-  else view.scrollTop = scroll.scrollTop;
-  view.stopFigures?.();
+  view.scrollTop = scroll.scrollTop;
   view.lifecycle.abort();
 }
 
-async function loadFigures(view, scroll) {
-  const gallery = app.querySelector('#paper-figures');
-  try {
-    const { figures } = await (view.figures ??= call('GET', '/paper/figures', undefined, {
-      ...paperQuery(view), version: String(view.document.version),
-    }).catch(error => {
-      view.figures = null;
-      throw error;
-    }));
-    if (state.reader !== view || !gallery.isConnected || !figures.length) return;
-    const heading = document.createElement('h2');
-    heading.textContent = t('figures');
-    gallery.append(heading);
-    gallery.hidden = false;
-    const link = document.createElement('div');
-    app.querySelector('#text-actions').prepend(link);
-    action(link, t('figures'), () => gallery.scrollIntoView({ block: 'start' }));
-    view.stopFigures = mountFigures(gallery, figures, path => call('GET', '/paper/figure', undefined, { path }), scroll);
-  } catch {
-    // A missing gallery does not affect the document.
-  }
-}
-
 function drawReader(reader) {
-  app.innerHTML = `<section class="reader">
+  app.innerHTML = `<section class="reader has-paper-tabs">
     <header class="reader-head">
       <div id="reader-back"></div>
       <strong title="${escape(reader.paper.title)}">${escape(reader.paper.title)}</strong>
-      <div id="reader-ask"></div>
-      <div id="reader-notes"></div>
-      <div id="reader-abstract"></div>
-      <div id="reader-original"></div>
     </header>
+    <div class="paper-toolbar">
+      <div id="paper-tabs"></div>
+      <div class="actions"><div id="reader-ask"></div><div id="reader-notes"></div><div id="reader-original"></div></div>
+    </div>
     <div class="pdf-area" id="pdf-area"></div>
     <div class="pdf-selection-action" id="pdf-selection-action" role="group" data-label="selectionActions" hidden></div>
     <aside class="pdf-notes" id="pdf-notes" data-label="alphaNotes" hidden></aside>
@@ -617,17 +545,17 @@ function drawReader(reader) {
     });
     return handle;
   };
-  const backLabel = reader.textView?.tab === 'abstract' ? 'returnToAbstract' : reader.textView ? 'returnToText' : 'returnToLibrary';
+  const backLabel = reader.textView ? 'returnToAbstract' : 'returnToLibrary';
   control('back', '‹', backLabel, () => leaveReader(reader));
   if (reader.paper.page) control('original', '↗', 'openAlpha', () => external(reader.paper.page));
+  translations.push(mountPaperTabs('pdf', () => {
+    const view = reader.textView ?? { mode: 'text', paper: reader.paper };
+    if (reader.pdf) view.pdfPage = reader.number;
+    closePdf(reader);
+    showText(view);
+    focusPaperTab();
+  }, app.querySelector('#pdf-area')));
   if (host) {
-    control('abstract', null, 'paperAbstract', () => {
-      const view = reader.textView ?? { mode: 'text', paper: reader.paper };
-      if (reader.pdf) view.pdfPage = reader.number;
-      view.tab = 'abstract';
-      closePdf(reader);
-      showText(view);
-    });
     reader.ask = control('ask', null, 'ask', () => void askAboutPaper(reader), true);
     const notes = mountNotes(reader, app.querySelector('#pdf-notes'), call, page => pageTo(reader, page), () => {
       const baseId = reader.paper.id.replace(/v\d+$/, '');
@@ -794,16 +722,16 @@ function mountSelectionAction(reader, { toolbar, area, getSelection }) {
   return () => { cite.update({ label: t('cite') }); update(); };
 }
 
-async function askAboutPaper(reader, selected) {
+async function askAboutPaper(reader, selected, question = '') {
   const isPdf = reader.mode === 'pdf';
   if (!reader.paper.page || reader.asking || (isPdf && !reader.pdf)) return;
   reader.asking = true;
   reader.ask.update({ loading: true });
   try {
     const citation = isPdf
-      ? pdfCitation(reader.paper, reader.number, selected, reader.textView?.document?.version)
-      : textCitation(reader.paper, reader.tab, selected, reader.tab === 'text' ? reader.document?.version : undefined);
-    await host.compose({ text: pdfCitationDraft(citation, selected), mode: 'append' });
+      ? pdfCitation(reader.paper, reader.number, selected, reader.textView?.summary?.version)
+      : textCitation(reader.paper, 'abstract', selected, reader.summary?.version);
+    await host.compose({ text: pdfCitationDraft(citation, selected) + question, mode: 'append' });
     await host.attach(citation);
     if (state.reader !== reader) return;
     if (hostSurface === 'page') {
@@ -842,7 +770,6 @@ function showPdfMessage(reader, message, fallback = false) {
 function leaveReader(reader) {
   state.reader = null;
   if (reader.mode === 'text') {
-    reader.stopFigures?.();
     reader.lifecycle.abort();
     if (reader.previous) showText(reader.previous);
     else drawHome();
@@ -894,13 +821,13 @@ function updatePdfControls(reader) {
 
 function readPaper(paper) {
   if (!paper) return;
-  if (paper.pdf) showText({ mode: 'text', paper });
-  else if (paper.privatePdf || paper.alphaPdf) void readPdf({ paper });
+  if (paper.pdf && host) showText({ mode: 'text', paper });
+  else if (paper.pdf || paper.privatePdf || paper.alphaPdf) void readPdf({ paper });
   else external(paper.page);
 }
 
 async function readPdf(view, targetPage) {
-  const { paper, document: content } = view;
+  const { paper } = view;
   const textView = view.mode === 'text' ? view : null;
   if (textView) rememberPaperScroll(textView);
   const reader = { mode: 'pdf', textView, paper, number: 1, zoom: 1, lifecycle: new AbortController() };
@@ -926,7 +853,7 @@ async function readPdf(view, targetPage) {
         void reader.task.destroy().catch(() => {});
       });
     } else {
-      let version = content?.version;
+      let version = view.summary?.version;
       if (host) {
         const id = version ? `${paper.id.replace(/v\d+$/, '')}v${version}` : paper.id;
         const source = await call('GET', '/notes/version', undefined, { id }).catch(() => null);
@@ -1048,9 +975,12 @@ if (standalone) {
     if (data.kind === 'text-citation') {
       if (!(data.view === 'abstract' || (links.pdf && data.view === 'text'))) return;
       openCitationId = item.id;
-      const anchor = typeof data.anchor === 'string' && /^(?:paper-[\w.:-]+|extract-page-\d+)$/.test(data.anchor) ? data.anchor : '';
       if (current) leaveReader(current);
-      showText({ mode: 'text', paper, tab: data.view, anchor });
+      if (data.view === 'text') {
+        // Old HTML references have no PDF page; extracted-text references may carry one.
+        const page = /^extract-page-(\d+)$/.exec(data.anchor ?? '');
+        void readPdf({ paper }, page ? Number(page[1]) : undefined);
+      } else showText({ mode: 'text', paper });
       return;
     }
     if (data.kind !== 'pdf-citation' || !Number.isSafeInteger(data.page) || data.page < 1) return;

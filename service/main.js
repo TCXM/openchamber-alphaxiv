@@ -9136,7 +9136,8 @@ async function listFigures(id, version) {
 }
 async function readFigure(path) {
   const versionedId = assetPathPattern.exec(path)?.[1];
-  if (!versionedId || !publicIdPattern.test(versionedId)) {
+  const overviewImage = /^paper-figures\/([\da-f-]{36})\/([\da-f-]{36})\.(?:png|jpe?g|webp)$/i.exec(path);
+  if (!(versionedId && publicIdPattern.test(versionedId)) && !(overviewImage && privatePaperId.test(overviewImage[1]) && privatePaperId.test(overviewImage[2]))) {
     throw new LibraryError(400, "\u65E0\u6CD5\u8BC6\u522B\u8FD9\u5F20\u914D\u56FE\u3002");
   }
   const url = `${assetOrigin2}/${path.split("/").map(encodeURIComponent).join("/")}`;
@@ -9279,7 +9280,7 @@ async function readPaperDetails(id, isPrivate, key) {
     optional(`/papers/v3/${encoded(versioned)}/preview`),
     optional(`/papers/v3/legacy/${encoded(versioned)}`),
     privatePaperId.test(summary.groupId) ? optional(`/papers/v3/${summary.groupId}/extras`) : null,
-    optional(`/papers/v3/${encoded(summary.id)}/similar-papers?limit=6`),
+    optional(`/papers/v3/${encoded(summary.id)}/similar-papers?limit=10`),
     privatePaperId.test(summary.versionId) ? optional(`/papers/v3/${summary.versionId}/audio-summary`) : null
   ]);
   const group = legacy2?.paper?.paper_group;
@@ -9295,7 +9296,7 @@ async function readPaperDetails(id, isPrivate, key) {
       date: typeof entry.publication_date === "string" ? entry.publication_date.slice(0, 10) : "",
       preview: cardMedia(entry).preview
     }] : [];
-  }).slice(0, 6);
+  }).slice(0, 10);
   const links = (Array.isArray(extras?.links) ? extras.links : []).flatMap((entry) => {
     const url = typeof entry?.url === "string" ? URL.parse(entry.url) : null;
     return url?.protocol === "https:" && !url.username && !url.password ? [{ url: url.href, label: String(entry.title || entry.label || url.hostname).slice(0, 120) }] : [];
@@ -9332,7 +9333,11 @@ function find(node, match) {
   }
 }
 function text(node) {
-  if (!node || ["script", "style", "button", "svg"].includes(node.tagName)) return "";
+  if (!node || ["script", "style", "svg"].includes(node.tagName)) return "";
+  if (node.tagName === "button") {
+    const citation = (node.childNodes ?? []).map(text).join("").trim();
+    return /^\[p[1-9]\d{0,4}\]$/.test(citation) ? citation : "";
+  }
   if (node.nodeName === "#text") return node.value;
   if (node.tagName === "math") {
     const annotation = find(node, (el) => el.tagName === "annotation" && attr(el, "encoding") === "application/x-tex");
@@ -9357,7 +9362,19 @@ function extractLocalizedAbstract(html, lang) {
   const content = prose && find(prose, (node) => hasClass(node, "markdown-content"));
   const blocks = [];
   function collectOverview(node) {
-    if (["h2", "h3", "h4", "p", "li", "blockquote", "pre"].includes(node.tagName)) {
+    if (node.tagName === "figure") {
+      const image = find(node, (child) => child.tagName === "img");
+      const url = image && URL.parse(attr(image, "src"));
+      const path = url?.pathname.slice(1);
+      if (url?.origin === "https://paper-assets.alphaxiv.org" && /^paper-figures\/[\da-f-]{36}\/[\da-f-]{36}\.(?:png|jpe?g|webp)$/i.test(path)) {
+        blocks.push({
+          tag: "figure",
+          path,
+          alt: (attr(image, "alt") ?? "").slice(0, 500),
+          text: text(find(node, (child) => child.tagName === "figcaption")).trim()
+        });
+      }
+    } else if (["h2", "h3", "h4", "p", "li", "blockquote", "pre"].includes(node.tagName)) {
       const body2 = text(node).trim();
       if (body2) blocks.push({ tag: node.tagName, text: body2 });
     } else {

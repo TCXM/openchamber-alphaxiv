@@ -15,9 +15,18 @@ function button(root, label, onClick, variant = 'ghost') {
   return mountButton(root, { label, onClick, size: 'sm', variant });
 }
 
-function renderMath(body, text) {
-  for (const part of text.split(/(\$\$[^\r\n]+?\$\$|(?<![\\$])\$[^\r\n$]+?\$)/g)) {
+function renderMath(body, text, openPage) {
+  for (const part of text.split(/(\$\$[^\r\n]+?\$\$|(?<![\\$])\$[^\r\n$]+?\$|\[p[1-9]\d{0,4}\])/g)) {
     if (!part) continue;
+    const page = /^\[p(\d+)\]$/.exec(part);
+    if (page && openPage) {
+      const citation = element('button', 'paper-inline-citation', part);
+      citation.type = 'button';
+      citation.setAttribute('aria-label', t('viewPdfPage', { n: page[1] }));
+      citation.addEventListener('click', () => openPage(Number(page[1])));
+      body.append(citation);
+      continue;
+    }
     if (part.startsWith('$') && part.endsWith('$') && part.length > 2 && part.length <= 2000) {
       const displayMode = part.startsWith('$$');
       const formula = element('span');
@@ -33,7 +42,7 @@ function renderMath(body, text) {
   }
 }
 
-export function mountPaperDetails(root, view, { call, open, openUrl, openFullText, copy, folders, save }) {
+export function mountPaperDetails(root, view, { call, open, openUrl, openFullText, openPage, requestSummary, copy, folders, save }) {
   const details = view.summary;
   const lang = view.language ?? 'original';
   const article = element('div', 'abstract-main');
@@ -54,7 +63,19 @@ export function mountPaperDetails(root, view, { call, open, openUrl, openFullTex
   const overviewContent = element('div', 'abstract-overview-content');
   const overviewStatus = element('p', 'muted');
   overviewStatus.setAttribute('role', 'status');
-  overview.append(element('h2', '', t('paperAiOverview')), element('p', 'muted', t('paperAiSource')), overviewStatus, overviewContent);
+  const overviewHeader = element('div', 'abstract-overview-header');
+  overviewHeader.append(element('h2', '', t('paperAiOverview')));
+  const overviewActions = element('div', 'actions');
+  overviewHeader.append(overviewActions);
+  button(overviewActions, t('copyOverview'), () => copy(overviewContent.innerText, 'overviewCopied'));
+  const copyOverview = overviewActions.lastElementChild;
+  button(overviewActions, t('requestPaperSummary'), requestSummary, 'secondary');
+  const summaryAction = overviewActions.lastElementChild;
+  copyOverview.hidden = true;
+  summaryAction.hidden = true;
+  const overviewSource = element('p', 'muted', t('paperAiSource'));
+  overviewSource.hidden = true;
+  overview.append(overviewHeader, overviewSource, overviewStatus, overviewContent);
   const display = (translation, status = '') => {
     notice.hidden = !status;
     notice.textContent = status;
@@ -62,9 +83,22 @@ export function mountPaperDetails(root, view, { call, open, openUrl, openFullTex
     abstract.replaceChildren();
     abstract.lang = translation ? view.language : '';
     abstract.dir = 'auto';
-    renderMath(abstract, translation?.abstract || details.abstract);
+    renderMath(abstract, translation?.abstract || details.abstract, openPage);
     if (!abstract.textContent) abstract.textContent = t('noAbstract');
   };
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const image = entry.target;
+      observer.unobserve(image);
+      void call('GET', '/paper/figure', undefined, { path: image.dataset.path }).then(({ mime, data }) => {
+        if (!image.isConnected) return;
+        image.src = `data:${mime};base64,${data}`;
+        image.closest('button').disabled = false;
+      }).catch(() => image.closest('button')?.remove());
+    }
+  }, { root: root.closest('#paper-scroll'), rootMargin: '200px' });
+  view.lifecycle.signal.addEventListener('abort', () => observer.disconnect(), { once: true });
   const translate = code => {
     view.language = code;
     view.translations ??= new Map();
@@ -77,25 +111,61 @@ export function mountPaperDetails(root, view, { call, open, openUrl, openFullTex
       view.translations.set(selected, result);
       return result;
     };
-    const showOverview = (result, status = '') => {
+    const showOverview = (result, status = '', loading = false) => {
       if (!active()) return;
       overviewStatus.textContent = status;
       overviewStatus.hidden = !status;
+      copyOverview.hidden = !result?.overview?.length;
+      overviewSource.hidden = copyOverview.hidden;
+      summaryAction.hidden = loading || !copyOverview.hidden;
+      observer.disconnect();
       overviewContent.replaceChildren();
       let list;
       for (const block of result?.overview ?? []) {
+        if (block.tag === 'figure') {
+          list = undefined;
+          const figure = element('figure', 'overview-figure');
+          const image = element('img');
+          image.alt = block.alt;
+          image.dataset.path = block.path;
+          const zoom = element('button', 'overview-figure-zoom');
+          zoom.type = 'button';
+          zoom.disabled = true;
+          zoom.setAttribute('aria-label', block.alt ? `${t('enlargeFigure')}: ${block.alt}` : t('enlargeFigure'));
+          zoom.addEventListener('click', () => {
+            const dialog = element('dialog', 'overview-figure-dialog');
+            dialog.setAttribute('aria-label', zoom.getAttribute('aria-label'));
+            const close = element('div');
+            button(close, t('close'), () => dialog.close());
+            dialog.append(close, image.cloneNode());
+            dialog.addEventListener('close', () => dialog.remove(), { once: true });
+            dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+            root.append(dialog);
+            dialog.showModal();
+          });
+          zoom.append(image);
+          figure.append(zoom);
+          if (block.text) {
+            const caption = element('figcaption');
+            renderMath(caption, block.text, openPage);
+            figure.append(caption);
+          }
+          overviewContent.append(figure);
+          observer.observe(image);
+          continue;
+        }
         if (block.tag === 'li' && !list) {
           list = element('ul');
           overviewContent.append(list);
         } else if (block.tag !== 'li') list = undefined;
         const tag = block.tag === 'h2' ? 'h3' : block.tag === 'h3' ? 'h4' : block.tag;
         const node = element(tag);
-        renderMath(node, block.text);
+        renderMath(node, block.text, openPage);
         (list ?? overviewContent).append(node);
       }
     };
     const paintAbstract = result => {
-      if (code === 'original') display(null);
+      if (code === 'original') display(result?.title === details.title && result.abstract ? result : null);
       else if (!result?.abstract || (code !== 'en' && result.title === details.title && result.abstract === details.abstract)) {
         display(null, t('translationUnavailable'));
       } else display(result);
@@ -103,7 +173,7 @@ export function mountPaperDetails(root, view, { call, open, openUrl, openFullTex
     const cached = view.translations.get(language);
     if (cached || code === 'original') paintAbstract(cached);
     else display(null, t('loadingTranslation'));
-    showOverview(null, t('loadingOverview'));
+    showOverview(null, t('loadingOverview'), true);
     void load(language).catch(() => null).then(async result => {
       if (!active()) return;
       paintAbstract(result);
@@ -223,6 +293,7 @@ export function mountPaperDetails(root, view, { call, open, openUrl, openFullTex
     info.append(element('h3', '', t('relatedPapers')));
     const slot = element('div', 'abstract-related');
     info.append(slot);
+    const rows = [];
     for (const paper of details.related) {
       button(slot, paper.title, () => open(paper));
       const row = slot.lastElementChild;
@@ -235,6 +306,23 @@ export function mountPaperDetails(root, view, { call, open, openUrl, openFullTex
         row.prepend(cover);
       }
       if (paper.date) row.lastElementChild.append(element('small', 'muted', paper.date));
+      rows.push(row);
+    }
+    if (rows.length > 3) {
+      const extra = rows.slice(3);
+      const more = element('div');
+      info.append(more);
+      let expanded = false;
+      const toggle = button(more, t('showMoreRelated'), () => {
+        expanded = !expanded;
+        update();
+      });
+      function update() {
+        for (const row of extra) row.hidden = !expanded;
+        toggle.update({ label: t(expanded ? 'showLessRelated' : 'showMoreRelated') });
+        more.firstElementChild.setAttribute('aria-expanded', String(expanded));
+      }
+      update();
     }
   }
 }
