@@ -1,6 +1,6 @@
 // OpenChamber supplies the language tag through the extension ready context.
 const messages = {
-  library: ['alphaXiv Library', 'alphaXiv 论文库'],
+  library: ['alphaXiv', 'alphaXiv'],
   allPapers: ['All papers', '全部论文'],
   paperCount: ['{n} papers', '{n} 篇'],
   noMatches: ['No matching papers', '没有匹配的论文'],
@@ -135,6 +135,10 @@ const messages = {
   noNotes: ['No cloud annotations yet.', '还没有云端批注。'],
   notesFailed: ['Could not load alphaXiv annotations.', '无法读取 alphaXiv 批注。'],
   pdfToolbar: ['PDF toolbar', 'PDF 工具栏'],
+  pdfPaperColor: ['Paper color', '纸张颜色'],
+  paperColorOriginal: ['Original', '原色'],
+  paperColorSepia: ['Sepia', '米色'],
+  paperColorGray: ['Light gray', '浅灰'],
   pageControls: ['PDF controls · {n}', 'PDF 控件 · {n}'],
   pageNumber: ['Page number', '页码'],
   page: ['Page {n}', '第 {n} 页'],

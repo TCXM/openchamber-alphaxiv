@@ -49,15 +49,25 @@ export function hasPageSelection(slot, selection = window.getSelection()) {
 export async function renderPage(page, slot, width, signal) {
   const original = page.getViewport({ scale: 1 });
   const viewport = page.getViewport({ scale: width / original.width });
-  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(12_000_000 / (viewport.width * viewport.height)));
+  // Two nearby pages can render concurrently. Keep their backing stores bounded
+  // while giving high-density displays more room than the old 2×/12 MP cap.
+  const compact = window.matchMedia('(pointer: coarse)').matches;
+  const maxPixels = compact ? 16_000_000 : 32_000_000;
+  const maxSide = compact ? 4096 : 8192;
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 3,
+    maxSide / Math.max(viewport.width, viewport.height),
+    Math.sqrt(maxPixels / (viewport.width * viewport.height)));
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-label', t('pdfPage', { n: page.pageNumber }));
-  canvas.width = Math.max(1, Math.round(viewport.width * pixelRatio));
-  canvas.height = Math.max(1, Math.round(viewport.height * pixelRatio));
+  canvas.width = Math.max(1, Math.floor(viewport.width * pixelRatio));
+  canvas.height = Math.max(1, Math.floor(viewport.height * pixelRatio));
   const text = document.createElement('div');
   text.className = 'textLayer';
   text.style.setProperty('--total-scale-factor', String(viewport.scale * viewport.userUnit));
-  const render = page.render({ canvas, viewport, transform: [pixelRatio, 0, 0, pixelRatio, 0, 0] });
+  const render = page.render({
+    canvas, viewport,
+    transform: [canvas.width / viewport.width, 0, 0, canvas.height / viewport.height, 0, 0],
+  });
   const layer = new TextLayer({ textContentSource: page.streamTextContent({ includeMarkedContent: true }), container: text, viewport });
   const abort = () => { render.cancel(); layer.cancel(); };
   signal.addEventListener('abort', abort, { once: true });

@@ -495,16 +495,49 @@ function drawReader(reader) {
     <div class="reader-controls" hidden>
       <div id="reader-tools-toggle"></div>
       <div class="reader-tools" id="reader-tools" role="group" data-label="pdfToolbar" hidden>
-        <div id="reader-prev"></div>
-        <label class="page-input oc-sdk"><input class="oc-sdk-input" id="page-number" data-label="pageNumber" type="number" min="1" inputmode="numeric" disabled> / <span id="page-count">—</span></label>
-        <div id="reader-next"></div>
-        <span class="divider"></span>
-        <div id="reader-zoom-out"></div><output id="reader-scale" class="muted" aria-live="off">100%</output><div id="reader-zoom-in"></div><div id="reader-fit"></div>
+        <div class="pdf-tool-group">
+          <div id="reader-prev"></div>
+          <label class="page-input oc-sdk"><input class="oc-sdk-input" id="page-number" data-label="pageNumber" type="number" min="1" inputmode="numeric" disabled> / <span id="page-count">—</span></label>
+          <div id="reader-next"></div>
+        </div>
+        <div class="pdf-tool-group">
+          <div id="reader-zoom-out"></div><output id="reader-scale" class="muted" aria-live="off">100%</output><div id="reader-zoom-in"></div><div id="reader-fit"></div>
+        </div>
+        <div id="pdf-paper" class="pdf-tool-group pdf-paper-colors" role="radiogroup" data-label="pdfPaperColor"></div>
       </div>
     </div>
   </section>`;
   const corner = app.querySelector('.reader-controls');
   const tools = corner.querySelector('#reader-tools');
+  const area = app.querySelector('#pdf-area');
+  const paperColor = tools.querySelector('#pdf-paper');
+  const paperColors = { original: 'paperColorOriginal', sepia: 'paperColorSepia', gray: 'paperColorGray' };
+  const colorKey = 'pdf-paper-color';
+  const swatches = Object.entries(paperColors).map(([id, label]) => {
+    const swatch = document.createElement('label');
+    swatch.className = 'pdf-paper-swatch';
+    swatch.dataset.color = id;
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = colorKey;
+    input.value = id;
+    swatch.append(input, document.createElement('span'));
+    paperColor.append(swatch);
+    return { swatch, input, label };
+  });
+  const applyColor = color => {
+    const value = typeof color === 'string' && Object.hasOwn(paperColors, color) ? color : 'original';
+    area.dataset.paperColor = value;
+    for (const { input } of swatches) input.checked = input.value === value;
+  };
+  let colorChanged = false;
+  paperColor.addEventListener('change', event => {
+    const color = event.target.value;
+    colorChanged = true;
+    applyColor(color);
+    if (host) void host.storage.set(colorKey, color).catch(() => {});
+    else localStorage.setItem(colorKey, color);
+  }, { signal: reader.lifecycle.signal });
   const toggleSlot = corner.querySelector('#reader-tools-toggle');
   const toggle = mountButton(toggleSlot, { label: '—', size: 'xs', variant: 'ghost', onClick: () => showTools(tools.hidden) });
   const toggleButton = toggleSlot.querySelector('button');
@@ -533,7 +566,13 @@ function drawReader(reader) {
     toggleButton.setAttribute('aria-label', label);
     toggleButton.title = label;
   };
-  const translations = [];
+  const translations = [() => {
+    for (const { swatch, input, label } of swatches) {
+      swatch.title = t(label);
+      input.setAttribute('aria-label', t(label));
+    }
+  }];
+  applyColor('original');
   const control = (id, text, key, onClick, disabled) => {
     const root = app.querySelector(`#reader-${id}`);
     const handle = action(root, text ?? t(key), onClick, disabled);
@@ -588,6 +627,11 @@ function drawReader(reader) {
     else showPdfMessage(reader, reader.error ?? t('loadingPdf'), Boolean(reader.error));
   };
   reader.translate();
+  if (host) {
+    void host.storage.get(colorKey).then(color => {
+      if (!reader.lifecycle.signal.aborted && !colorChanged) applyColor(color);
+    }).catch(() => {});
+  } else applyColor(localStorage.getItem(colorKey));
 }
 
 function pdfSelection() {
